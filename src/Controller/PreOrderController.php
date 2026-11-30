@@ -26,9 +26,16 @@ class PreOrderController extends AbstractController
 
     public const PRESENTER_CODE = 'shopware';
 
-    private const ZERO_DECIMAL_CURRENCIES = [
-        'JPY', 'KRW', 'VND', 'CLP', 'BIF', 'DJF', 'GNF', 'KMF',
-        'MGA', 'PYG', 'RWF', 'UGX', 'XAF', 'XOF', 'XPF'
+    /**
+     * Currencies whose number of decimals is not 2 (code => decimals).
+     * Mirrors the Therius currency table: copy it from there, never from memory.
+     * therius-public-api's TestCurrencyDecimalCopies (therius repo) fails when this copy differs.
+     */
+    private const CURRENCY_EXPONENTS = [
+        'BIF' => 0, 'CLP' => 0, 'DJF' => 0, 'GNF' => 0, 'ISK' => 0, 'JPY' => 0, 'KMF' => 0, 'KRW' => 0, 'PYG' => 0,
+        'RWF' => 0, 'UGX' => 0, 'UYI' => 0, 'VND' => 0, 'VUV' => 0, 'XAF' => 0, 'XOF' => 0, 'XPF' => 0,
+        'BHD' => 3, 'IQD' => 3, 'JOD' => 3, 'KWD' => 3, 'LYD' => 3, 'OMR' => 3, 'TND' => 3,
+        'CLF' => 4,
     ];
 
     public function __construct(
@@ -70,12 +77,12 @@ class PreOrderController extends AbstractController
         $totalAmount = $cart->getPrice()->getTotalPrice();
 
         $currencyCode = $context->getCurrency()->getIsoCode();
-        $isZeroDecimal = in_array(strtoupper($currencyCode), self::ZERO_DECIMAL_CURRENCIES, true);
+        $exponent = self::CURRENCY_EXPONENTS[strtoupper($currencyCode)] ?? 2;
 
         return [
-            'value' => $isZeroDecimal ? (int)round($totalAmount) : (int)round($totalAmount * 100),
+            'value' => (int)round($totalAmount * (10 ** $exponent)),
             'currency' => $currencyCode,
-            'exponent' => $isZeroDecimal ? 0 : 2,
+            'exponent' => $exponent,
         ];
     }
 
