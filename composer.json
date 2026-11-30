@@ -2,6 +2,7 @@
   "name": "therius/payment",
   "description": "Therius Payment plugin for Shopware 6",
   "type": "shopware-platform-plugin",
+  "version": "1.0.1",
   "license": "MIT",
   "authors": [
     {
