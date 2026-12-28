@@ -51,7 +51,8 @@ class WebhookController extends AbstractController
             return new Response('Missing or malformed signature', Response::HTTP_UNAUTHORIZED);
         }
 
-        $environment = $payload['environment'] ?? 'sandbox';
+        // Sandbox deliveries say so in the body and in a header; anything else is production.
+        $environment = $payload['environment'] ?? $request->headers->get('x-therius-environment', 'production');
         
         $webhookSecret = ($environment === 'sandbox')
             ? $this->systemConfigService->get('TheriusPayment.config.testWebhookSecret')
@@ -67,7 +68,7 @@ class WebhookController extends AbstractController
             return new Response('Invalid signature', Response::HTTP_UNAUTHORIZED);
         }
 
-        $type = $payload['type'] ?? '';
+        $type = $payload['event'] ?? '';
         $paymentCode = $payload['data']['paymentCode'] ?? '';
         $orderCode = $payload['data']['orderCode'] ?? '';
 
@@ -82,6 +83,7 @@ class WebhookController extends AbstractController
         // In Shopware, OrderTransaction doesn't store order number directly easily without join, 
         // but we can query by order.orderNumber.
         $criteria->addAssociation('order');
+        $criteria->addAssociation('stateMachineState');
         if ($orderCode) {
             $criteria->addFilter(new EqualsFilter('order.orderNumber', $orderCode));
         }
@@ -96,6 +98,15 @@ class WebhookController extends AbstractController
 
         $transactionId = $transaction->getId();
 
+        // Every attempt on an order shares its order code. An attempt that failed must not touch an order that another
+        // attempt paid.
+        $state = $transaction->getStateMachineState()?->getTechnicalName();
+        if (in_array($type, ['payment.refused', 'payment.canceled', 'payment.capture_failed'], true)
+            && in_array($state, ['paid', 'paid_partially', 'refunded', 'refunded_partially'], true)
+        ) {
+            return new Response('OK');
+        }
+
         try {
             switch ($type) {
                 case 'payment.captured':
@@ -108,7 +119,12 @@ class WebhookController extends AbstractController
                     $this->transactionStateHandler->fail($transactionId, $context);
                     break;
                 case 'payment.refunded':
-                    $this->transactionStateHandler->refund($transactionId, $context);
+                    // Sent for every refund. data.status is "refunded" only once the whole payment is.
+                    if (($payload['data']['status'] ?? 'refunded') === 'refunded') {
+                        $this->transactionStateHandler->refund($transactionId, $context);
+                    } else {
+                        $this->transactionStateHandler->refundPartially($transactionId, $context);
+                    }
                     break;
                 case 'payment.authorized':
                 case 'payment.refund_failed':
