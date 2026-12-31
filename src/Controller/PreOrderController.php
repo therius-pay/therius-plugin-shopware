@@ -115,8 +115,7 @@ class PreOrderController extends AbstractController
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
             'country' => $country,
-            'amount' => $amount['value'],
-            'currency' => $amount['currency'],
+            'amount' => $amount,
         ]));
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'Content-Type: application/json',
